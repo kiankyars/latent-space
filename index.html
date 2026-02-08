@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Latent Space Visualizer</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0f; color: #e0e0e0; font-family: 'SF Mono', 'Fira Code', monospace; }
+      #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+      #ui-overlay {
+        position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+        pointer-events: none; display: flex; flex-direction: column;
+      }
+      #top-bar {
+        pointer-events: auto; display: flex; align-items: center; gap: 12px;
+        padding: 12px 16px; background: rgba(10,10,15,0.85); backdrop-filter: blur(12px);
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+      }
+      #top-bar h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.5px; color: #8b5cf6; white-space: nowrap; }
+      #prompt-input {
+        flex: 1; padding: 8px 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 6px; color: #e0e0e0; font-family: inherit; font-size: 13px; outline: none;
+        transition: border-color 0.2s;
+      }
+      #prompt-input:focus { border-color: #8b5cf6; }
+      #prompt-input::placeholder { color: rgba(255,255,255,0.3); }
+      #run-btn {
+        pointer-events: auto; padding: 8px 20px; background: #8b5cf6; border: none; border-radius: 6px;
+        color: white; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+        transition: background 0.2s;
+      }
+      #run-btn:hover { background: #7c3aed; }
+      #run-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      #bottom-bar {
+        pointer-events: auto; margin-top: auto;
+        padding: 12px 16px; background: rgba(10,10,15,0.85); backdrop-filter: blur(12px);
+        border-top: 1px solid rgba(255,255,255,0.06);
+        display: flex; align-items: center; gap: 16px;
+      }
+      #layer-label { font-size: 12px; color: rgba(255,255,255,0.5); white-space: nowrap; }
+      #layer-slider { flex: 1; accent-color: #8b5cf6; }
+      #layer-value { font-size: 12px; color: #8b5cf6; min-width: 24px; text-align: center; }
+      #play-btn {
+        padding: 6px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 6px; color: #e0e0e0; font-family: inherit; font-size: 12px; cursor: pointer;
+      }
+      #play-btn:hover { background: rgba(255,255,255,0.1); }
+      #mode-toggle {
+        padding: 6px 14px; background: rgba(139,92,246,0.15); border: 1px solid rgba(139,92,246,0.3);
+        border-radius: 6px; color: #8b5cf6; font-family: inherit; font-size: 12px; cursor: pointer;
+      }
+      #status-bar {
+        position: absolute; bottom: 60px; left: 16px; pointer-events: none;
+        font-size: 11px; color: rgba(255,255,255,0.3);
+      }
+      #tweakpane-container {
+        pointer-events: auto; position: absolute; top: 56px; right: 12px;
+      }
+      #webgpu-fallback {
+        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        text-align: center; padding: 32px; background: rgba(20,20,30,0.95);
+        border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; display: none;
+      }
+      #webgpu-fallback h2 { color: #ef4444; margin-bottom: 8px; }
+      #webgpu-fallback p { color: rgba(255,255,255,0.5); font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-container"></div>
+    <div id="ui-overlay">
+      <div id="top-bar">
+        <h1>LATENT SPACE</h1>
+        <input id="prompt-input" type="text" placeholder="Enter text to visualize... e.g. 'The bank by the river'" />
+        <button id="run-btn">Run</button>
+      </div>
+      <div id="bottom-bar">
+        <span id="layer-label">Layer</span>
+        <input id="layer-slider" type="range" min="0" max="12" value="0" step="1" />
+        <span id="layer-value">0</span>
+        <button id="play-btn">&#9654; Play</button>
+        <button id="mode-toggle">PCA Mode</button>
+      </div>
+    </div>
+    <div id="status-bar">Initializing...</div>
+    <div id="tweakpane-container"></div>
+    <div id="webgpu-fallback">
+      <h2>WebGPU Not Available</h2>
+      <p>This visualization requires WebGPU. Please use Chrome 113+ or Edge 113+.</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

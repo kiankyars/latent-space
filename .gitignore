@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.onnx
+public/models/*.json
+public/models/*.onnx
+.venv/
+__pycache__/
+*.pyc
+model/.venv/
+.DS_Store
