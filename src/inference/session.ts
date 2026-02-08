@@ -11,7 +11,7 @@ export class InferenceSession {
     onProgress?.('Loading ONNX Runtime...');
 
     // Configure ONNX Runtime
-    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/';
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/';
 
     // Try WebGPU, fallback to WASM
     let provider: 'webgpu' | 'wasm' = 'wasm';
