@@ -48,13 +48,31 @@ export class SceneManager {
   }
 
   private setupScene() {
-    this.scene.background = new THREE.Color(0x0a0a0f);
-    this.scene.fog = new THREE.FogExp2(0x0a0a0f, 0.035);
+    this.scene.background = new THREE.Color(0x08080e);
+    this.scene.fog = new THREE.FogExp2(0x08080e, 0.025);
 
     // Subtle grid
-    const grid = new THREE.GridHelper(20, 40, 0x1a1a2e, 0x0f0f1a);
-    grid.position.y = -2;
+    const grid = new THREE.GridHelper(30, 60, 0x151525, 0x0c0c18);
+    grid.position.y = -3;
     this.scene.add(grid);
+
+    // Ambient particles (floating dust)
+    const particleCount = 200;
+    const particleGeo = new THREE.BufferGeometry();
+    const positions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 30;
+      positions[i * 3 + 1] = (Math.random() - 0.5) * 20;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 30;
+    }
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const particleMat = new THREE.PointsMaterial({
+      color: 0x4a3a8a,
+      size: 0.03,
+      transparent: true,
+      opacity: 0.4,
+    });
+    this.scene.add(new THREE.Points(particleGeo, particleMat));
   }
 
   private setupLights() {

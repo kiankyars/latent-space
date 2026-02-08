@@ -44,19 +44,11 @@ class App {
     this.scene.onAnimate((dt) => this.onFrame(dt));
     this.scene.start();
 
-    // Load model
-    try {
-      await this.tokenizer.load('/models/tokenizer.json');
-      this.controls.setStatus('Tokenizer loaded. Loading model...');
-      await this.inference.load('/models/gpt2-small.onnx', (msg) => this.controls.setStatus(msg));
-      this.controls.setStatus('Ready — enter text and click Run');
-      this.controls.setRunEnabled(true);
-    } catch (e) {
-      this.controls.setStatus(`Model not found — run the export script first (see model/README.md)`);
-      this.controls.setRunEnabled(false);
-      // Still allow demo mode with synthetic data
-      this.setupDemoMode();
-    }
+    // Enable demo mode immediately while model loads in background
+    this.setupDemoMode();
+
+    // Load model in background
+    this.loadModelAsync();
   }
 
   private async runInference(text: string) {
@@ -89,7 +81,6 @@ class App {
     if (!this.activations) return;
 
     if (this.state.mode === 'pca') {
-      // Check cache
       if (!this.pcaCache.has(layer)) {
         const hs = this.activations.hiddenStates[layer];
         const positions = computePCA(hs, this.activations.seqLen, this.activations.hiddenDim);
@@ -97,7 +88,6 @@ class App {
       }
       this.tokenCloud.setPositions(this.pcaCache.get(layer)!);
     } else {
-      // Force mode: initialize from PCA positions
       if (!this.pcaCache.has(layer)) {
         const hs = this.activations.hiddenStates[layer];
         this.pcaCache.set(layer, computePCA(hs, this.activations.seqLen, this.activations.hiddenDim));
@@ -105,7 +95,16 @@ class App {
       this.forceSim.init(this.activations.seqLen, this.pcaCache.get(layer));
     }
 
-    // Update attention lines
+    // Delay attention line update so it happens after token positions settle
+    this.pendingAttentionUpdate = layer;
+    this.attentionUpdateTimer = 0.5; // update after 0.5s
+  }
+
+  private pendingAttentionUpdate = -1;
+  private attentionUpdateTimer = 0;
+
+  private updateAttentionForLayer(layer: number) {
+    if (!this.activations) return;
     const attnLayer = Math.min(layer, this.activations.numLayers - 1);
     this.attentionLines.update(
       this.activations.attentions[attnLayer] || null,
@@ -120,6 +119,15 @@ class App {
 
   private onFrame(dt: number) {
     this.tokenCloud.update(dt, this.state);
+
+    // Delayed attention line update
+    if (this.pendingAttentionUpdate >= 0) {
+      this.attentionUpdateTimer -= dt;
+      if (this.attentionUpdateTimer <= 0) {
+        this.updateAttentionForLayer(this.pendingAttentionUpdate);
+        this.pendingAttentionUpdate = -1;
+      }
+    }
 
     // Force simulation continuous update
     if (this.state.mode === 'force' && this.activations) {
@@ -154,9 +162,23 @@ class App {
     }
   }
 
+  private async loadModelAsync() {
+    try {
+      await this.tokenizer.load('/models/tokenizer.json');
+      this.controls.setStatus('Tokenizer ready. Loading model in background...');
+      await this.inference.load('/models/gpt2-small.onnx', (msg) => {
+        this.controls.setStatus(`${msg} (demo mode available now)`);
+      });
+      this.controls.setStatus('Model loaded — enter text and click Run');
+    } catch {
+      // Model not available — demo mode stays active
+      this.controls.setStatus('Ready (demo mode) — enter text and click Run');
+    }
+  }
+
   private setupDemoMode() {
     this.controls.setRunEnabled(true);
-    this.controls.setStatus('Demo mode — no model loaded. Enter text to visualize with synthetic data.');
+    this.controls.setStatus('Ready — enter text and click Run');
   }
 }
 

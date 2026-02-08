@@ -10,6 +10,7 @@ const PALETTE = [
 export class TokenCloud {
   private mesh: THREE.InstancedMesh;
   private material: THREE.MeshStandardMaterial;
+  private startPositions: Float32Array;
   private currentPositions: Float32Array;
   private targetPositions: Float32Array;
   private maxTokens: number;
@@ -40,6 +41,7 @@ export class TokenCloud {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
 
+    this.startPositions = new Float32Array(maxTokens * 3);
     this.currentPositions = new Float32Array(maxTokens * 3);
     this.targetPositions = new Float32Array(maxTokens * 3);
 
@@ -80,10 +82,11 @@ export class TokenCloud {
 
   setPositions(positions: Float32Array, animate = true) {
     if (animate && this.activeCount > 0) {
-      this.currentPositions.set(this.targetPositions);
+      this.startPositions.set(this.currentPositions);
       this.targetPositions.set(positions);
       this.lerpProgress = 0;
     } else {
+      this.startPositions.set(positions);
       this.currentPositions.set(positions);
       this.targetPositions.set(positions);
       this.lerpProgress = 1;
@@ -105,10 +108,10 @@ export class TokenCloud {
     // Update point size
     const scale = state.pointSize;
     if (this.lerpProgress < 1) {
-      this.lerpProgress = Math.min(1, this.lerpProgress + dt * 2.0);
+      this.lerpProgress = Math.min(1, this.lerpProgress + dt * 2.5);
       const t = smoothstep(this.lerpProgress);
       for (let i = 0; i < this.activeCount * 3; i++) {
-        this.currentPositions[i] = this.currentPositions[i] * (1 - t) + this.targetPositions[i] * t;
+        this.currentPositions[i] = this.startPositions[i] + (this.targetPositions[i] - this.startPositions[i]) * t;
       }
     }
 
