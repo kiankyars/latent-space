@@ -1,8 +1,11 @@
-"""Export GPT-2 Small to ONNX with all hidden states and attention weights.
+"""Export GPT-2 or DistilGPT-2 to ONNX with all hidden states and attention weights.
 
-Uses a custom Optimum ONNX config to include intermediate outputs.
+Usage:
+  uv run python export_gpt2.py              # GPT-2 Small (12 layers, ~623MB)
+  uv run python export_gpt2.py distilgpt2 # DistilGPT-2 (6 layers, ~310MB)
 """
 
+import argparse
 import json
 import os
 import tempfile
@@ -16,6 +19,12 @@ from optimum.exporters.onnx.config import TextDecoderOnnxConfig
 from optimum.utils import NormalizedTextConfig
 from transformers import AutoConfig, GPT2LMHeadModel, GPT2Tokenizer
 
+# Model presets: (hf_id, output_stem)
+MODELS = {
+    "gpt2": ("gpt2", "gpt2-small"),
+    "distilgpt2": ("distilbert/distilgpt2", "distilgpt2"),
+}
+
 
 class GPT2FullOutputOnnxConfig(TextDecoderOnnxConfig):
     """Custom ONNX config that includes hidden states and attentions."""
@@ -24,18 +33,17 @@ class GPT2FullOutputOnnxConfig(TextDecoderOnnxConfig):
 
     @property
     def outputs(self) -> dict:
+        config = getattr(self, "_config", None) or getattr(self, "config", None)
+        n_layer = getattr(config, "n_layer", 12) if config else 12
         common = OrderedDict({"logits": {0: "batch", 1: "sequence"}})
-        # 13 hidden states (embedding + 12 layers)
-        for i in range(13):
+        for i in range(n_layer + 1):
             common[f"hidden_state_{i}"] = {0: "batch", 1: "sequence"}
-        # 12 attention weight matrices
-        for i in range(12):
+        for i in range(n_layer):
             common[f"attention_{i}"] = {0: "batch", 2: "sequence", 3: "sequence"}
         return common
 
     def generate_dummy_inputs(self, framework="pt", **kwargs):
-        dummy = super().generate_dummy_inputs(framework=framework, **kwargs)
-        return dummy
+        return super().generate_dummy_inputs(framework=framework, **kwargs)
 
 
 class GPT2FullOutputModel(GPT2LMHeadModel):
@@ -57,24 +65,39 @@ class GPT2FullOutputModel(GPT2LMHeadModel):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Export GPT-2 or DistilGPT-2 to ONNX")
+    parser.add_argument(
+        "model",
+        nargs="?",
+        default="gpt2",
+        choices=list(MODELS),
+        help="Model to export: gpt2 (12L) or distilgpt2 (6L, smaller)",
+    )
+    args = parser.parse_args()
+    hf_id, stem = MODELS[args.model]
+
     out_dir = Path(__file__).parent.parent / "public" / "models"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("Loading GPT-2 Small...")
-    tokenizer = GPT2Tokenizer.from_pretrained("gpt2")
-    config = AutoConfig.from_pretrained("gpt2")
+    print(f"Loading {hf_id}...")
+    tokenizer = GPT2Tokenizer.from_pretrained(hf_id)
+    config = AutoConfig.from_pretrained(hf_id)
     model = GPT2FullOutputModel.from_pretrained(
-        "gpt2", config=config, attn_implementation="eager"
+        hf_id, config=config, attn_implementation="eager"
     )
     model.eval()
 
-    # Create custom ONNX config
+    n_layer = config.n_layer
+    n_embd = config.n_embd
+    n_head = config.n_head
+    print(f"Architecture: {n_layer} layers, {n_embd}d, {n_head} heads")
+
     onnx_config = GPT2FullOutputOnnxConfig(
         config=model.config,
         task="text-generation",
     )
 
-    onnx_path = out_dir / "gpt2-small.onnx"
+    onnx_path = out_dir / f"{stem}.onnx"
     print(f"Exporting to {onnx_path}...")
 
     # Export using Optimum's export function
@@ -113,17 +136,18 @@ def main():
     # Export tokenizer
     export_tokenizer(tokenizer, out_dir)
 
-    # Save manifest
+    # Save manifest (per-model so frontend can pick correct one)
     manifest = {
+        "model": stem,
         "input_names": input_names,
         "output_names": output_names,
-        "num_layers": 12,
-        "hidden_dim": 768,
-        "num_heads": 12,
+        "num_layers": n_layer,
+        "hidden_dim": n_embd,
+        "num_heads": n_head,
         "has_attentions": any("attention" in n for n in output_names),
         "has_hidden_states": any("hidden_state" in n for n in output_names),
     }
-    manifest_path = out_dir / "manifest.json"
+    manifest_path = out_dir / f"manifest_{stem}.json"
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
     print(f"Manifest: {manifest_path}")

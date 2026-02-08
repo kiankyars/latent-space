@@ -43,34 +43,30 @@ export class InferenceSession {
     const results = await this.session.run(feeds);
     console.log('[ort] Inference complete, result keys:', Object.keys(results));
 
-    // Parse outputs — naming convention from our export script
-    const hiddenStates: Float32Array[] = [];
-    const attentions: Float32Array[] = [];
-    const numLayers = 12;
-    const hiddenDim = 768;
-    const numHeads = 12;
+    // Infer architecture from output keys (supports GPT-2 and DistilGPT-2)
+    const attentionKeys = Object.keys(results).filter((k) => k.startsWith('attention_')).sort((a, b) => parseInt(a.split('_')[1], 10) - parseInt(b.split('_')[1], 10));
+    const numLayers = attentionKeys.length;
+    const firstHidden = results['hidden_state_0'] as ort.Tensor;
+    const firstAttn = results['attention_0'] as ort.Tensor;
+    const hiddenDim = firstHidden?.dims?.[2] ?? 768;
+    const numHeads = firstAttn?.dims?.[1] ?? 12;
 
-    // Hidden states: hidden_state_0 through hidden_state_12
+    const hiddenStates: Float32Array[] = [];
     for (let i = 0; i <= numLayers; i++) {
       const key = `hidden_state_${i}`;
       if (results[key]) {
-        // Output shape: [1, seqLen, hiddenDim] — flatten to [seqLen * hiddenDim]
-        const data = results[key].data as Float32Array;
-        hiddenStates.push(data);
+        hiddenStates.push((results[key] as ort.Tensor).data as Float32Array);
       }
     }
-
-    // Attention weights: attention_0 through attention_11
+    const attentions: Float32Array[] = [];
     for (let i = 0; i < numLayers; i++) {
       const key = `attention_${i}`;
       if (results[key]) {
-        // Output shape: [1, numHeads, seqLen, seqLen] — flatten to [numHeads * seqLen * seqLen]
-        const data = results[key].data as Float32Array;
-        attentions.push(data);
+        attentions.push((results[key] as ort.Tensor).data as Float32Array);
       }
     }
 
-    console.log(`[ort] Parsed ${hiddenStates.length} hidden states, ${attentions.length} attention layers`);
+    console.log(`[ort] ${numLayers} layers, ${hiddenDim}d, ${numHeads} heads — ${hiddenStates.length} hidden, ${attentions.length} attn`);
 
     return {
       hiddenStates,
