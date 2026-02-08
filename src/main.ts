@@ -158,34 +158,14 @@ class App {
   }
 
   private async loadModelAsync() {
+    // Demo-only: skip ONNX load so we always use synthetic activations.
     try {
       await this.tokenizer.load('/models/tokenizer.json');
       console.log('[viz] Tokenizer loaded');
-      // Prefer smaller DistilGPT-2 (6L, ~310MB) then GPT-2 Small (12L, ~623MB)
-      const models: { url: string; name: string }[] = [
-        { url: '/models/distilgpt2.onnx', name: 'DistilGPT-2' },
-        { url: '/models/gpt2-small.onnx', name: 'GPT-2 Small' },
-      ];
-      let loaded = false;
-      for (const { url, name } of models) {
-        try {
-          this.controls.setStatus(`Loading ${name}...`);
-          await this.inference.load(url, (msg) => {
-            this.controls.setStatus(`${msg} (demo mode available now)`);
-          });
-          console.log(`[viz] Loaded ${name}`);
-          this.controls.setStatus(`✓ ${name} loaded — enter text and click Run`);
-          loaded = true;
-          break;
-        } catch (err) {
-          console.warn(`[viz] ${name} failed:`, err);
-        }
-      }
-      if (!loaded) throw new Error('No ONNX model available');
-    } catch (e) {
-      console.error('[viz] Model load failed:', e);
-      this.controls.setStatus('Ready (demo mode — model not loaded) — enter text and click Run');
+    } catch {
+      // Tokenizer optional for demo (synthetic uses whitespace split)
     }
+    this.controls.setStatus('Demo mode — enter text and click Run');
   }
 
   private setupDemoMode() {
