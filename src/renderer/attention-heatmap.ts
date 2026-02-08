@@ -4,6 +4,11 @@
  * Smoothly interpolates between layers so you can watch weights evolve.
  */
 
+const CELL_MIN = 22;
+const CELL_MAX = 36;
+const FONT = '10px monospace';
+const TITLE_FONT = 'bold 11px monospace';
+
 export class AttentionHeatmap {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -13,6 +18,12 @@ export class AttentionHeatmap {
   private lerpProgress = 1;
   private seqLen = 0;
   private layerLabel = 'Layer 0';
+  private dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  // Computed layout
+  private padLeft = 0;
+  private padTop = 0;
+  private cellSize = 0;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -30,13 +41,45 @@ export class AttentionHeatmap {
   setTokens(tokens: string[]) {
     this.tokens = tokens;
     this.seqLen = tokens.length;
-    // Size canvas based on token count
-    const cellSize = Math.max(20, Math.min(40, 300 / this.seqLen));
-    const pad = 60;
-    this.canvas.width = pad + this.seqLen * cellSize + 10;
-    this.canvas.height = pad + this.seqLen * cellSize + 30;
     this.currentWeights = null;
     this.targetWeights = null;
+    this.computeLayout();
+  }
+
+  private computeLayout() {
+    const n = this.seqLen;
+    if (n === 0) return;
+
+    const dpr = this.dpr;
+    const ctx = this.ctx;
+
+    this.cellSize = Math.max(CELL_MIN, Math.min(CELL_MAX, Math.floor(340 / n)));
+
+    // Measure longest row label to set left padding
+    ctx.font = FONT;
+    let maxLabelW = 0;
+    for (const t of this.tokens) {
+      maxLabelW = Math.max(maxLabelW, ctx.measureText(t).width);
+    }
+    this.padLeft = Math.ceil(maxLabelW) + 12;
+
+    // Column headers are rotated 60°. Measure max token width for top padding.
+    let maxColW = 0;
+    for (const t of this.tokens) {
+      maxColW = Math.max(maxColW, ctx.measureText(t).width);
+    }
+    // At 60° rotation, vertical extent ≈ width * sin(60°)
+    this.padTop = Math.ceil(maxColW * Math.sin(Math.PI / 3)) + 24;
+
+    const gridW = n * this.cellSize;
+    const gridH = n * this.cellSize;
+    const cssW = this.padLeft + gridW + 8;
+    const cssH = this.padTop + gridH + 20;
+
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
   }
 
   setLayer(
@@ -76,7 +119,6 @@ export class AttentionHeatmap {
   update(dt: number) {
     if (!this.currentWeights || !this.targetWeights) return;
 
-    // Interpolate
     if (this.lerpProgress < 1) {
       this.lerpProgress = Math.min(1, this.lerpProgress + dt * 3.5);
       const t = this.lerpProgress;
@@ -93,14 +135,15 @@ export class AttentionHeatmap {
 
   private draw() {
     const ctx = this.ctx;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
     const n = this.seqLen;
     if (n === 0 || !this.currentWeights) return;
 
-    const padLeft = 55;
-    const padTop = 25;
-    const cellSize = Math.max(20, Math.min(40, 300 / n));
+    const dpr = this.dpr;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const cell = this.cellSize * dpr;
+    const pl = this.padLeft * dpr;
+    const pt = this.padTop * dpr;
 
     ctx.clearRect(0, 0, w, h);
 
@@ -110,84 +153,74 @@ export class AttentionHeatmap {
 
     // Title
     ctx.fillStyle = '#8b5cf6';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText(`Attention Matrix — ${this.layerLabel}`, 8, 15);
+    ctx.font = `bold ${11 * dpr}px monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`Attention Matrix — ${this.layerLabel}`, 8 * dpr, 6 * dpr);
 
-    // Column headers (top tokens — keys/values)
-    ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.font = '9px monospace';
+    // Column headers (rotated 60°)
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = `${10 * dpr}px monospace`;
+    ctx.textBaseline = 'middle';
     for (let j = 0; j < n; j++) {
       ctx.save();
-      ctx.translate(padLeft + j * cellSize + cellSize / 2, padTop - 3);
-      ctx.rotate(-Math.PI / 4);
+      ctx.translate(pl + j * cell + cell / 2, pt - 4 * dpr);
+      ctx.rotate(-Math.PI / 3); // 60° for better separation
+      ctx.textAlign = 'left';
       ctx.fillText(this.tokens[j], 0, 0);
       ctx.restore();
     }
-    ctx.restore();
 
-    // Row labels (left tokens — queries)
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.font = '9px monospace';
+    // Row labels
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = `${10 * dpr}px monospace`;
     ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
     for (let i = 0; i < n; i++) {
-      ctx.fillText(this.tokens[i], padLeft - 4, padTop + i * cellSize + cellSize / 2 + 3);
+      ctx.fillText(this.tokens[i], pl - 5 * dpr, pt + i * cell + cell / 2);
     }
-    ctx.textAlign = 'left';
 
     // Heatmap cells
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {
         const weight = this.currentWeights[i * n + j];
-        const x = padLeft + j * cellSize;
-        const y = padTop + i * cellSize;
+        const x = pl + j * cell;
+        const y = pt + i * cell;
 
-        // Color: black (0) -> purple (mid) -> cyan (high) -> white (max)
-        const color = weightToColor(weight);
-        ctx.fillStyle = color;
-        ctx.fillRect(x + 0.5, y + 0.5, cellSize - 1, cellSize - 1);
-
-        // Show value text for larger cells
-        if (cellSize >= 28 && weight > 0.05) {
-          ctx.fillStyle = weight > 0.4 ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.6)';
-          ctx.font = '8px monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText(weight.toFixed(2), x + cellSize / 2, y + cellSize / 2 + 3);
-          ctx.textAlign = 'left';
-        }
+        ctx.fillStyle = weightToColor(weight);
+        ctx.fillRect(x + dpr * 0.5, y + dpr * 0.5, cell - dpr, cell - dpr);
       }
     }
 
-    // Draw axes labels
-    ctx.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx.font = '8px monospace';
-    const gridBottom = padTop + n * cellSize;
-    ctx.fillText('query →', padLeft, gridBottom + 15);
-    ctx.save();
-    ctx.translate(padLeft - 20, padTop + (n * cellSize) / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.textAlign = 'center';
-    ctx.fillText('← key', 0, 0);
-    ctx.restore();
+    // Axis labels
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.font = `${8 * dpr}px monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('query →', pl, pt + n * cell + 4 * dpr);
   }
 
   private drawEmpty() {
+    const dpr = this.dpr;
+    const cssW = 260;
+    const cssH = 80;
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
     const ctx = this.ctx;
-    this.canvas.width = 280;
-    this.canvas.height = 200;
     ctx.fillStyle = 'rgba(8,8,14,0.95)';
-    ctx.fillRect(0, 0, 280, 200);
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.fillStyle = '#8b5cf6';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Attention Matrix', 8, 15);
+    ctx.font = `bold ${11 * dpr}px monospace`;
+    ctx.fillText('Attention Matrix', 8 * dpr, 16 * dpr);
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.font = '11px monospace';
-    ctx.fillText('Run text to see heatmap', 50, 105);
+    ctx.font = `${11 * dpr}px monospace`;
+    ctx.fillText('Run text to see heatmap', 30 * dpr, 48 * dpr);
   }
 }
 
 function weightToColor(w: number): string {
-  // 0.0 = dark -> 0.3 = purple -> 0.6 = cyan -> 1.0 = bright white
   w = Math.max(0, Math.min(1, w));
   if (w < 0.01) return 'rgba(15,15,25,1)';
   if (w < 0.3) {
