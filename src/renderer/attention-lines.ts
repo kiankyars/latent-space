@@ -139,11 +139,28 @@ export class AttentionLines {
       }
       posAttr.needsUpdate = true;
 
-      // Color: purple (weak) -> cyan (strong)
-      const hue = 0.75 - w * 0.3;
-      const lightness = 0.4 + w * 0.35;
-      entry.mat.color.setHSL(hue, 0.9, lightness);
-      entry.mat.opacity = 0.2 + w * 0.7;
+      // Color ramp: dark red (weak) -> orange -> hot pink -> purple -> bright cyan (strong)
+      const cw = Math.min(1, w * 1.5); // amplify so differences pop
+      let r: number, g: number, b: number;
+      if (cw < 0.25) {
+        // dark red -> orange
+        const t = cw / 0.25;
+        r = 0.4 + t * 0.6;  g = t * 0.3;  b = 0.05;
+      } else if (cw < 0.5) {
+        // orange -> hot pink
+        const t = (cw - 0.25) / 0.25;
+        r = 1.0 - t * 0.1;  g = 0.3 - t * 0.15;  b = 0.05 + t * 0.65;
+      } else if (cw < 0.75) {
+        // hot pink -> electric purple
+        const t = (cw - 0.5) / 0.25;
+        r = 0.9 - t * 0.5;  g = 0.15 + t * 0.15;  b = 0.7 + t * 0.3;
+      } else {
+        // electric purple -> bright cyan
+        const t = (cw - 0.75) / 0.25;
+        r = 0.4 - t * 0.35;  g = 0.3 + t * 0.7;  b = 1.0;
+      }
+      entry.mat.color.setRGB(r, g, b);
+      entry.mat.opacity = 0.15 + cw * 0.85;
       entry.line.visible = true;
     }
 
