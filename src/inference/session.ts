@@ -10,24 +10,20 @@ export class InferenceSession {
   async load(modelUrl: string, onProgress?: (msg: string) => void) {
     onProgress?.('Loading ONNX Runtime...');
 
-    // Configure ONNX Runtime
     ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/';
 
-    // Try WebGPU, fallback to WASM
-    let provider: 'webgpu' | 'wasm' = 'wasm';
-    if ('gpu' in navigator) {
-      const adapter = await (navigator as any).gpu?.requestAdapter();
-      if (adapter) provider = 'webgpu';
-    }
+    // Use WASM backend — WebGPU ONNX session creation is unreliable in many browsers
+    const provider = 'wasm';
+    onProgress?.(`Downloading model (this may take a minute)...`);
 
-    onProgress?.(`Loading model with ${provider} backend...`);
-
+    console.log(`[ort] Creating session with ${provider} from ${modelUrl}`);
     this.session = await ort.InferenceSession.create(modelUrl, {
       executionProviders: [provider],
       graphOptimizationLevel: 'all',
     });
 
     this._ready = true;
+    console.log('[ort] Session created, outputs:', this.session.outputNames);
     onProgress?.(`Model loaded (${provider})`);
   }
 
@@ -43,7 +39,9 @@ export class InferenceSession {
       attention_mask: attentionMask,
     };
 
+    console.log('[ort] Running inference...');
     const results = await this.session.run(feeds);
+    console.log('[ort] Inference complete, result keys:', Object.keys(results));
 
     // Parse outputs — naming convention from our export script
     const hiddenStates: Float32Array[] = [];
@@ -56,7 +54,9 @@ export class InferenceSession {
     for (let i = 0; i <= numLayers; i++) {
       const key = `hidden_state_${i}`;
       if (results[key]) {
-        hiddenStates.push(results[key].data as Float32Array);
+        // Output shape: [1, seqLen, hiddenDim] — flatten to [seqLen * hiddenDim]
+        const data = results[key].data as Float32Array;
+        hiddenStates.push(data);
       }
     }
 
@@ -64,9 +64,13 @@ export class InferenceSession {
     for (let i = 0; i < numLayers; i++) {
       const key = `attention_${i}`;
       if (results[key]) {
-        attentions.push(results[key].data as Float32Array);
+        // Output shape: [1, numHeads, seqLen, seqLen] — flatten to [numHeads * seqLen * seqLen]
+        const data = results[key].data as Float32Array;
+        attentions.push(data);
       }
     }
+
+    console.log(`[ort] Parsed ${hiddenStates.length} hidden states, ${attentions.length} attention layers`);
 
     return {
       hiddenStates,

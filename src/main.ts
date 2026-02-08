@@ -74,7 +74,8 @@ class App {
     this.showLayer(0);
 
     this.controls.setRunEnabled(true);
-    this.controls.setStatus(`Showing ${this.activations.tokens.length} tokens — scrub layers to see attention evolve`);
+    const source = this.inference.ready ? '✓ Real GPT-2' : '⚠ Synthetic demo';
+    this.controls.setStatus(`${source} — ${this.activations.tokens.length} tokens — scrub layers to see attention evolve`);
   }
 
   private showLayer(layer: number) {
@@ -159,13 +160,17 @@ class App {
   private async loadModelAsync() {
     try {
       await this.tokenizer.load('/models/tokenizer.json');
-      this.controls.setStatus('Tokenizer ready. Loading model in background...');
+      console.log('[viz] Tokenizer loaded');
+      this.controls.setStatus('Tokenizer ready. Loading 623MB model...');
       await this.inference.load('/models/gpt2-small.onnx', (msg) => {
+        console.log(`[viz] ${msg}`);
         this.controls.setStatus(`${msg} (demo mode available now)`);
       });
-      this.controls.setStatus('Model loaded — enter text and click Run');
-    } catch {
-      this.controls.setStatus('Ready (demo mode) — enter text and click Run');
+      console.log('[viz] Model loaded successfully');
+      this.controls.setStatus('✓ Real GPT-2 model loaded — enter text and click Run');
+    } catch (e) {
+      console.error('[viz] Model load failed:', e);
+      this.controls.setStatus('Ready (demo mode — model not loaded) — enter text and click Run');
     }
   }
 
@@ -204,14 +209,41 @@ function generateSyntheticActivations(text: string): ModelActivations {
   const numHeads = 12;
   const numLayers = 12;
 
-  // Build semantic similarity map (simple heuristic for demo)
+  // Build semantic similarity map using word-pair heuristics
+  const lower = tokens.map(t => t.toLowerCase().replace(/[^a-z]/g, ''));
+
+  // Semantic groups: words in the same group attend to each other
+  const semanticGroups: Record<string, string[]> = {
+    action_ball: ['throw', 'throwing', 'threw', 'catch', 'catching', 'ball', 'kick', 'kicking', 'hit', 'batting', 'pitch', 'pitching', 'toss', 'tossing', 'bounce', 'pass'],
+    nature: ['river', 'bank', 'water', 'tree', 'forest', 'field', 'garden', 'mountain', 'lake', 'ocean', 'rain', 'sun', 'beautiful', 'day', 'morning', 'evening', 'sky', 'wind'],
+    people: ['friends', 'friend', 'my', 'i', 'we', 'they', 'he', 'she', 'people', 'person', 'team', 'group'],
+    finance: ['bank', 'money', 'account', 'deposit', 'credit', 'loan', 'interest', 'pay', 'dollar'],
+    descriptive: ['beautiful', 'great', 'good', 'nice', 'wonderful', 'amazing', 'large', 'small', 'big'],
+  };
+
+  // Pre-compute which groups each token belongs to
+  const tokenGroups: Set<string>[] = lower.map(tok => {
+    const groups = new Set<string>();
+    for (const [group, words] of Object.entries(semanticGroups)) {
+      if (words.some(w => tok.includes(w) || w.includes(tok))) {
+        groups.add(group);
+      }
+    }
+    return groups;
+  });
+
   const similarity = new Float32Array(seqLen * seqLen);
   for (let i = 0; i < seqLen; i++) {
     for (let j = 0; j < seqLen; j++) {
       if (i === j) { similarity[i * seqLen + j] = 1; continue; }
-      // Nearby tokens attend more to each other
+      // Check if tokens share any semantic group
+      let semSim = 0;
+      for (const g of tokenGroups[i]) {
+        if (tokenGroups[j].has(g)) { semSim = 1; break; }
+      }
+      // Also add mild positional proximity
       const dist = Math.abs(i - j);
-      similarity[i * seqLen + j] = 0.3 / (1 + dist * 0.5);
+      similarity[i * seqLen + j] = semSim * 0.8 + 0.2 / (1 + dist * 0.3);
     }
   }
 
@@ -262,8 +294,9 @@ function generateSyntheticActivations(text: string): ModelActivations {
           // SELF attention (token attends to itself — strong early, fades)
           const selfAttn = (i === j) ? (1 - layerT) * 3 : 0;
 
-          // GLOBAL/SEMANTIC attention (builds through layers)
-          const semantic = similarity[i * seqLen + j] * layerT * layerT * 5;
+          // GLOBAL/SEMANTIC attention (builds through layers — cubic ramp for drama)
+          const semWeight = similarity[i * seqLen + j];
+          const semantic = semWeight * layerT * layerT * layerT * 8;
 
           // BOS/EOS sink: first token collects attention in early-mid layers
           const bosSink = (j === 0) ? (1 - Math.abs(layerT - 0.3) * 3) * 0.8 : 0;
