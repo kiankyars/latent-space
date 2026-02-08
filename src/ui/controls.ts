@@ -70,9 +70,13 @@ export class Controls {
       playBtn.innerHTML = this.state.isPlaying ? '&#9646;&#9646; Pause' : '&#9654; Play';
     });
 
+    modeToggle.textContent = 'Arc Mode';
     modeToggle.addEventListener('click', () => {
-      this.state.mode = this.state.mode === 'pca' ? 'force' : 'pca';
-      modeToggle.textContent = this.state.mode === 'pca' ? 'PCA Mode' : 'Force Mode';
+      const modes: Array<'arc' | 'pca' | 'force'> = ['arc', 'pca', 'force'];
+      const labels: Record<string, string> = { arc: 'Arc Mode', pca: 'PCA Mode', force: 'Force Mode' };
+      const idx = modes.indexOf(this.state.mode);
+      this.state.mode = modes[(idx + 1) % modes.length];
+      modeToggle.textContent = labels[this.state.mode];
       this.onModeToggle();
     });
   }

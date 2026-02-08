@@ -16,7 +16,7 @@ export interface VizState {
   currentLayer: number;
   isPlaying: boolean;
   playSpeed: number;
-  mode: 'pca' | 'force';
+  mode: 'arc' | 'pca' | 'force';
   pointSize: number;
   forceStrength: number;
   showAttentionLines: boolean;
@@ -29,11 +29,11 @@ export const DEFAULT_STATE: VizState = {
   currentLayer: 0,
   isPlaying: false,
   playSpeed: 1.0,
-  mode: 'pca',
+  mode: 'arc',
   pointSize: 0.15,
   forceStrength: 2.0,
   showAttentionLines: true,
-  attentionThreshold: 0.05,
+  attentionThreshold: 0.02,
   selectedHead: -1,
   colorScheme: 'position',
 };
