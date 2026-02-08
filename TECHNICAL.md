@@ -11,7 +11,7 @@ Browser-first app that visualizes **transformer latent space and attention** for
 | Layer | Tech |
 |-------|------|
 | Build | Vite 7, TypeScript 5.9 |
-| 3D | Three.js (WebGL2); WebGPU check for future) |
+| 3D | Three.js (WebGL2); WebGPU check for future |
 | Inference | ONNX Runtime Web (WASM backend) |
 | UI | Tweakpane (controls), vanilla DOM (input, layer slider, status) |
 | Model export | Python: `transformers`, `optimum`, PyTorch → ONNX |
