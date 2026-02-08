@@ -60,7 +60,8 @@
       #webgpu-fallback {
         position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
         text-align: center; padding: 32px; background: rgba(20,20,30,0.95);
-        border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; display: none;
+        border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+        display: none; pointer-events: none; z-index: -1;
       }
       #webgpu-fallback h2 { color: #ef4444; margin-bottom: 8px; }
       #webgpu-fallback p { color: rgba(255,255,255,0.5); font-size: 13px; }
